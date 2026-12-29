@@ -173,7 +173,8 @@ def simulate_waterlogging(
     effective_rainfall = max(0.0, rainfall_mm_hr - base_infiltration_mm_hr - infiltration_bonus)
 
     # Normalize elevation relative to local mean to emphasize low-lying pockets
-    rel_depth_bias = np.clip((np.median(dem) - dem), 0.0, None)
+    valid_median = float(np.nanmedian(dem)) if np.isfinite(dem).any() else 0.0
+    rel_depth_bias = np.clip((valid_median - dem), 0.0, None)
     norm_acc = np.log1p(acc) / max(np.log1p(acc.max()), 1e-6)
 
     raw_water_depth = (effective_rainfall / 120.0) * (0.65 * rel_depth_bias + 0.35 * norm_acc)
@@ -188,7 +189,7 @@ def simulate_waterlogging(
         "water_depth_m": water_depth,
         "flooded_mask": flooded_mask,
         "flooded_pct": flooded_pct,
-        "max_depth_m": float(water_depth.max()),
+        "max_depth_m": float(np.nanmax(water_depth)) if np.isfinite(water_depth).any() else 0.0,
         "budget_lakhs_inr": total_cost,
         "effective_rainfall_mm_hr": effective_rainfall,
     }
