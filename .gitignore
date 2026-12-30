@@ -75,3 +75,8 @@ data/processed/**
 data/external/**
 !data/external/README.md
 !data/**/.gitkeep
+# Local tooling & frontend build artifacts
+.cph/
+.streamlit/secrets.toml
+web/node_modules/
+web/dist/

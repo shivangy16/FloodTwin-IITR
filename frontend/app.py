@@ -23,7 +23,7 @@ from hydrology.impact import assess_osm_impact
 from hydrology.optimizer import optimize_drainage_upgrades
 
 RISK_COLORS = {
-    "Safe": "#d8cbb8",
+    "Below Threshold": "#d8cbb8",
     "Low": "#f2c94c",
     "Moderate": "#f2994a",
     "Severe": "#eb5757",
@@ -225,7 +225,7 @@ col2.metric("Max Depth", f"{upgraded['max_depth_m']:.2f} m", delta=f"{depth_delt
 col3.metric("Budget Used", f"₹{upgraded['budget_lakhs_inr']:.0f} L")
 
 if use_osm and not buildings_df.empty:
-    at_risk = int((buildings_df["Risk Level"] != "Safe").sum())
+    at_risk = int((buildings_df["Risk Level"] != "Below Threshold").sum())
     sub_roads = int((roads_df["Status"] == "Submerged").sum())
     col4.metric("Buildings at Risk", f"{at_risk} / {len(buildings_df)}")
     col5.metric("Submerged Roads", f"{sub_roads} / {len(roads_df)}")
@@ -364,7 +364,7 @@ with tab_impact:
         with r_left:
             st.subheader("Building Flood-Risk Assessment")
             only_at_risk = st.checkbox("Show only at-risk buildings", value=False)
-            view_bldgs = buildings_df[buildings_df["Risk Level"] != "Safe"] if only_at_risk else buildings_df
+            view_bldgs = buildings_df[buildings_df["Risk Level"] != "Below Threshold"] if only_at_risk else buildings_df
             st.dataframe(view_bldgs, width="stretch", hide_index=True, height=380)
             st.download_button(
                 label="Download Buildings Report (CSV)",

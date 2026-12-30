@@ -24,7 +24,7 @@ def _sample_depth(
 
 def _classify_risk(max_depth_m: float, threshold_m: float) -> str:
     if max_depth_m < threshold_m:
-        return "Safe"
+        return "Below Threshold"
     if max_depth_m < threshold_m + 0.12:
         return "Low"
     if max_depth_m < threshold_m + 0.25:
@@ -102,7 +102,7 @@ def assess_osm_impact(
             }
         )
 
-    risk_order = {"Severe": 0, "Moderate": 1, "Low": 2, "Safe": 3}
+    risk_order = {"Severe": 0, "Moderate": 1, "Low": 2, "Below Threshold": 3}
     buildings_df = pd.DataFrame(bldg_rows)
     if not buildings_df.empty:
         buildings_df["_ord"] = buildings_df["Risk Level"].map(risk_order)
