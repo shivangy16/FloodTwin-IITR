@@ -130,6 +130,8 @@ export default function App() {
   const [cameraCmd, setCameraCmd] = useState({ type: "reset", bldgId: null, nonce: 0 });
   const [camReadout, setCamReadout] = useState({ bearingDeg: 37, metersPer100Px: 145 });
   const [hoverProbe, setHoverProbe] = useState(null);
+  const [showPlansModal, setShowPlansModal] = useState(false);
+  const [riskView, setRiskView] = useState("buildings");
   const [binCacheVersion, setBinCacheVersion] = useState(0);
 
   const binCacheRef = useRef({});
@@ -187,17 +189,22 @@ export default function App() {
         });
       } else if (e.key === "Escape") {
         setShowModal(false);
+        setShowPlansModal(false);
         setSelectedBldgId(null);
         setSelectedSpotId(null);
         setRightTab("risk");
         sendCamera("reset");
       } else if (e.key.toLowerCase() === "r") {
         sendCamera("reset");
+      } else if (e.key.toLowerCase() === "h") {
+        const show = !(leftOpen || rightOpen);
+        setLeftOpen(show);
+        setRightOpen(show);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [scene, sendCamera]);
+  }, [scene, sendCamera, leftOpen, rightOpen]);
 
   const activeUpgradeKeys = compareBaseline ? [] : selectedUpgrades;
   const comboId = scene ? getComboId(activeUpgradeKeys, scene.upgrades) : "baseline";
@@ -313,6 +320,32 @@ export default function App() {
       .filter((x) => x.depth >= scene.floodThresholdM && scene.buildings[x.id].name !== "Campus Building")
       .sort((a, b) => b.depth - a.depth)
       .slice(0, 5);
+  }, [scene, impact, baseImpact]);
+
+  const topRiskRoads = useMemo(() => {
+    if (!scene || !impact || !impact.roadMaxDepth) return [];
+    const list = [];
+    for (let i = 0; i < scene.roads.length; i++) {
+      const depth = impact.roadMaxDepth[i];
+      if (depth < scene.floodThresholdM) continue;
+      const r = scene.roads[i];
+      const pt = impact.roadMaxPoint ? impact.roadMaxPoint[i] : null;
+      if (!pt) continue;
+      const baseDepth = baseImpact?.roadMaxDepth ? baseImpact.roadMaxDepth[i] : depth;
+      const isNamed = Boolean(r.name && !r.name.startsWith("Unnamed"));
+      const rawLabel = isNamed
+        ? r.name
+        : `${(r.highway || "road").replace(/_/g, " ")} #${r.id}`;
+      list.push({
+        id: r.id,
+        name: isNamed ? rawLabel : rawLabel.charAt(0).toUpperCase() + rawLabel.slice(1),
+        isNamed,
+        depth,
+        saved: baseDepth - depth,
+        point: pt,
+      });
+    }
+    return list.sort((a, b) => (Number(b.isNamed) - Number(a.isNamed)) || (b.depth - a.depth)).slice(0, 6);
   }, [scene, impact, baseImpact]);
 
   const baseSeries = scene ? scene.summaries[presetId]?.baseline?.series || [] : [];
@@ -598,6 +631,119 @@ export default function App() {
         </div>
       )}
 
+      {showPlansModal && scene && (() => {
+        const preset = scene.presets.find((p) => p.id === presetId) || scene.presets[0];
+        const bestInBudget = optimizeForBudget(scene, presetId, budgetLakhs);
+        const bestId = bestInBudget?.combo?.id || "baseline";
+        const shortNameFor = (k) => {
+          const u = scene.upgrades.find((x) => x.key === k);
+          return u ? u.name.replace(" / Retention Trench", "").replace("Extra ", "") : k;
+        };
+        const planRows = scene.combos.map((c) => {
+          const series = scene.summaries[presetId]?.[c.id]?.series || [];
+          const atT = interpolateSeries(series, timeMin);
+          const dFp = atT.fp - baseAtT.fp;
+          const dMd = atT.md - baseAtT.md;
+          const rn = Math.max(atT.rn, 1e-6);
+          const drainedPct = (atT.in / rn) * 100;
+          const ppSaved = Math.max(0, -dFp);
+          const rsPerPp = c.costLakhs > 0 && ppSaved > 0.05 ? c.costLakhs / ppSaved : null;
+          return {
+            id: c.id,
+            keys: c.keys || [],
+            label: c.keys && c.keys.length ? c.keys.map(shortNameFor).join(" + ") : "Baseline (No Upgrades)",
+            cost: c.costLakhs,
+            fp: atT.fp,
+            dFp,
+            md: atT.md,
+            dMd,
+            drainedPct,
+            rsPerPp,
+            withinBudget: c.costLakhs <= budgetLakhs + 1e-6,
+            isActive: c.id === comboId,
+            isBest: c.id === bestId,
+          };
+        }).sort((a, b) => a.fp - b.fp || a.cost - b.cost);
+
+        return (
+          <div className="plans-backdrop" onClick={() => setShowPlansModal(false)}>
+            <div className="plans-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Compare all 8 drainage plans">
+              <div className="plans-head">
+                <div>
+                  <h3>Compare All 8 Drainage Plans</h3>
+                  <p>
+                    {preset ? `${preset.label} (${preset.mm_hr} mm/hr)` : presetId} {"\u00B7"} t = {timeMin.toFixed(0)} min {"\u00B7"} Budget Cap: {"\u20B9"}{budgetLakhs}L
+                  </p>
+                </div>
+                <button type="button" className="plans-close" onClick={() => setShowPlansModal(false)} aria-label="Close">{"\u00D7"}</button>
+              </div>
+              <div className="plans-table-wrap">
+                <table className="plans-table">
+                  <thead>
+                    <tr>
+                      <th>Drainage Plan</th>
+                      <th className="num">Cost</th>
+                      <th className="num">Flooded Area</th>
+                      <th className="num">Max Depth</th>
+                      <th className="num">Drained</th>
+                      <th className="num">{"\u20B9"}L / pp</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {planRows.map((row) => (
+                      <tr
+                        key={row.id}
+                        className={`${row.isActive ? "active-row " : ""}${!row.withinBudget ? "over-budget" : ""}`}
+                        onClick={() => {
+                          setCompareBaseline(false);
+                          setSelectedUpgrades(row.keys);
+                          setOptimizerNote(
+                            row.keys.length
+                              ? `Applied ${row.label} (\u20B9${row.cost.toFixed(0)}L \u2192 ${row.fp.toFixed(1)}%)`
+                              : "Reset to Baseline (0 upgrades)"
+                          );
+                          setShowPlansModal(false);
+                        }}
+                      >
+                        <td>
+                          <div className="plan-name-cell">
+                            <span>{row.label}</span>
+                            {row.isBest && <span className="plan-badge best">Best {"\u2264\u20B9"}{budgetLakhs}L</span>}
+                            {row.isActive && <span className="plan-badge cur">Active</span>}
+                          </div>
+                        </td>
+                        <td className="num">{"\u20B9"}{row.cost.toFixed(0)}L</td>
+                        <td className="num">
+                          <strong>{row.fp.toFixed(1)}%</strong>
+                          {row.id !== "baseline" && (
+                            <span className="plan-delta"> ({row.dFp >= 0 ? "+" : ""}{row.dFp.toFixed(1)} pp)</span>
+                          )}
+                        </td>
+                        <td className="num">
+                          {row.md.toFixed(2)} m
+                          {row.id !== "baseline" && Math.abs(row.dMd) >= 0.01 && (
+                            <span className="plan-delta"> ({row.dMd >= 0 ? "+" : ""}{row.dMd.toFixed(2)})</span>
+                          )}
+                        </td>
+                        <td className="num">{row.drainedPct.toFixed(0)}%</td>
+                        <td className="num">{row.rsPerPp !== null ? `\u20B9${row.rsPerPp.toFixed(1)}L` : "\u2014"}</td>
+                        <td className="num">
+                          <span className="plan-apply">{row.isActive ? "Shown" : "Apply"}</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="plans-foot">
+                Click any row to apply it on the 3D campus. Rows dimmed exceed your current {"\u20B9"}{budgetLakhs}L cap. Mass-conserving 2D CA (exploratory, uncalibrated).
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       <button
         className="hud-card compass-card"
         style={{ right: rightOpen ? 278 : 12 }}
@@ -748,6 +894,14 @@ export default function App() {
               <button className="btn-primary" style={{ flex: 1 }} onClick={handleOptimize}>
                 <Zap size={12} /> Auto-Optimize
               </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => setShowPlansModal(true)}
+                title="Compare all 8 drainage combinations side-by-side"
+              >
+                All 8
+              </button>
               {selectedUpgrades.length > 0 && (
                 <button className="btn-secondary" onClick={() => { setSelectedUpgrades([]); setCompareBaseline(false); setOptimizerNote(""); }}>Clear</button>
               )}
@@ -828,7 +982,7 @@ export default function App() {
                 </button>
               </div>
             </div>
-            <p className="hint-line">Space: play {"\u00B7"} R / Esc: reset {"\u00B7"} Right-drag: pan</p>
+            <p className="hint-line">Space: play {"\u00B7"} H: hide UI {"\u00B7"} R: reset {"\u00B7"} Right-drag: pan</p>
           </div>
         </div>
       )}
@@ -981,25 +1135,69 @@ export default function App() {
                   <span className="tier-pill risk-moderate">{riskTiers.moderate} Mod</span>
                   <span className="tier-pill risk-low">{riskTiers.low} Low</span>
                 </div>
-                <div className="hint-line" style={{ margin: "0 0 4px" }}>Top named bldgs {"\u2265"} {(scene.floodThresholdM * 100).toFixed(0)} cm (of {impact ? impact.buildingsAbove : 0} flagged)</div>
-                {topAtRisk.length > 0 ? (
-                  <div className="risk-list">
-                    {topAtRisk.map((r) => (
-                      <button
-                        key={r.id}
-                        className={`risk-row${selectedBldgId === r.id ? " active" : ""}`}
-                        onClick={() => { setSelectedBldgId(r.id); setRightTab("inspector"); sendCamera("focus", r.id); }}
-                      >
-                        <span className="risk-row-name">{r.name}</span>
-                        <span className="risk-row-depth">
-                          {r.depth.toFixed(2)}m
-                          {hasActiveUpgrades && r.saved >= 0.02 && <em style={{ fontStyle: "normal", color: "#047857", marginLeft: 3 }}>{"\u2212"}{r.saved.toFixed(2)}</em>}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
+                <div className="risk-subtoggle">
+                  <button
+                    type="button"
+                    className={`risk-subbtn${riskView === "buildings" ? " active" : ""}`}
+                    onClick={() => setRiskView("buildings")}
+                  >
+                    Buildings ({impact ? impact.buildingsAbove : 0})
+                  </button>
+                  <button
+                    type="button"
+                    className={`risk-subbtn${riskView === "roads" ? " active" : ""}`}
+                    onClick={() => setRiskView("roads")}
+                  >
+                    Roads ({impact ? impact.roadsSubmergedCount : 0})
+                  </button>
+                </div>
+                {riskView === "buildings" ? (
+                  <>
+                    <div className="hint-line" style={{ margin: "0 0 4px" }}>Top named bldgs {"\u2265"} {(scene.floodThresholdM * 100).toFixed(0)} cm (of {impact ? impact.buildingsAbove : 0} flagged)</div>
+                    {topAtRisk.length > 0 ? (
+                      <div className="risk-list">
+                        {topAtRisk.map((r) => (
+                          <button
+                            key={r.id}
+                            className={`risk-row${selectedBldgId === r.id ? " active" : ""}`}
+                            onClick={() => { setSelectedBldgId(r.id); setRightTab("inspector"); sendCamera("focus", r.id); }}
+                          >
+                            <span className="risk-row-name">{r.name}</span>
+                            <span className="risk-row-depth">
+                              {r.depth.toFixed(2)}m
+                              {hasActiveUpgrades && r.saved >= 0.02 && <em style={{ fontStyle: "normal", color: "#047857", marginLeft: 3 }}>{"\u2212"}{r.saved.toFixed(2)}</em>}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="hint-line" style={{ margin: 0 }}>No named buildings exceed {(scene.floodThresholdM * 100).toFixed(0)} cm right now.</p>
+                    )}
+                  </>
                 ) : (
-                  <p className="hint-line" style={{ margin: 0 }}>No named buildings exceed {(scene.floodThresholdM * 100).toFixed(0)} cm right now.</p>
+                  <>
+                    <div className="hint-line" style={{ margin: "0 0 4px" }}>Worst road segments {"\u2265"} {(scene.floodThresholdM * 100).toFixed(0)} cm (click to fly)</div>
+                    {topRiskRoads.length > 0 ? (
+                      <div className="risk-list">
+                        {topRiskRoads.map((r) => (
+                          <button
+                            key={r.id}
+                            className="risk-row"
+                            onClick={() => { setSelectedBldgId(null); setSelectedSpotId(null); sendCamera("focusPoint", null, r.point); }}
+                            title="Fly camera to deepest point on this road segment"
+                          >
+                            <span className="risk-row-name">{r.name}</span>
+                            <span className="risk-row-depth">
+                              {r.depth.toFixed(2)}m
+                              {hasActiveUpgrades && r.saved >= 0.02 && <em style={{ fontStyle: "normal", color: "#047857", marginLeft: 3 }}>{"\u2212"}{r.saved.toFixed(2)}</em>}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="hint-line" style={{ margin: 0 }}>No road segments exceed {(scene.floodThresholdM * 100).toFixed(0)} cm right now.</p>
+                    )}
+                  </>
                 )}
               </>
             )}

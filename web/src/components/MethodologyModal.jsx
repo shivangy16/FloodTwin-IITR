@@ -64,6 +64,12 @@ export default function MethodologyModal({ scene, onClose }) {
             <strong>Boundary & Infiltration Assumptions:</strong> Base soil infiltration is uniform
             ({scene.baseInfiltrationMmHr} mm/hr), and open domain edges use a free-outfall slope.
           </li>
+          <li>
+            <strong>Drainage Capacity &amp; Clogging Sensitivity:</strong> Simulated drain bonuses assume
+            clear, unblocked inlets and illustrative cost estimates ({"\u20B9"} Lakhs). Monsoon debris or
+            siltation can cut effective capacity by 30{"\u2013"}50%, reducing depth savings proportionally;
+            actual capacities and unit costs require surveyed municipal data.
+          </li>
         </ul>
 
         <h3>Required Attributions & Disclaimer</h3>

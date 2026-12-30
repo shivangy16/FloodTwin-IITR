@@ -160,14 +160,22 @@ export function computeLiveImpact(scene, frameData) {
   }
 
   const roadSubmerged = new Uint8Array(roads.length);
+  const roadMaxDepth = new Float32Array(roads.length);
+  const roadMaxPoint = new Array(roads.length);
   let roadsSubmergedCount = 0;
   for (let i = 0; i < roads.length; i++) {
     const pts = roads[i].points;
     let md = 0;
+    let worstPt = pts.length > 0 ? pts[Math.floor(pts.length / 2)] : null;
     for (let j = 0; j < pts.length; j++) {
       const d = sampleGridNearest(grid, frameData, pts[j][0], pts[j][1]);
-      if (d > md) md = d;
+      if (d > md) {
+        md = d;
+        worstPt = pts[j];
+      }
     }
+    roadMaxDepth[i] = md;
+    roadMaxPoint[i] = worstPt;
     if (md >= floodThresholdM) {
       roadSubmerged[i] = 1;
       roadsSubmergedCount++;
@@ -182,6 +190,8 @@ export function computeLiveImpact(scene, frameData) {
     buildingsAbove,
     roadSubmerged,
     roadsSubmergedCount,
+    roadMaxDepth,
+    roadMaxPoint,
   };
 }
 
