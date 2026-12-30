@@ -1,4 +1,4 @@
-﻿# FloodTwin IITR — 3D Campus Flood Digital Twin (`web/`)
+# FloodTwin IITR — 3D Campus Flood Digital Twin (`web/`)
 
 Interactive browser-based 3D Digital Twin of the IIT Roorkee Central Academic Complex (`v2-ca-threejs`), built as the presentation frontend on top of the shared Python geospatial and hydrology engine.
 
@@ -79,9 +79,10 @@ npm run build     # production bundle -> web/dist/
 - **Buildings & Roads:** OpenStreetMap (`data/iitr_zone.geojson`, `379` features, ODbL license).
 - **Elevation:** Copernicus GLO-30 DSM (30 m Digital Surface Model; raw `.tif` kept out of Git).
 - **CRS & Units:** Input GeoTIFF validated against `EPSG:4326` with NoData masks preserved via `src.read_masks()`. Provisional `EPSG:32643` applies to synthetic fallback terrain pending official study-area boundary decision. Depths/elevations in metres (`m`), rainfall in `mm/hr`, drainage budget in `Rs Lakhs`.
+- **Terrain Separation (Routing vs. Storage):** Barnes et al. (2014) Priority-Flood fills artificial pits solely to produce a conditioned routing surface (`dem_filled`, shown in **Filled Pits**) for deterministic D8 flow accumulation (**Flow Paths**). The 2D CA solver runs on the unconditioned raw DSM (`dem_raw`) so depressions physically fill and spill over. In `scripts/export_scene.py`, invalid/NoData cells are temporarily filled with `valid_median` only as scratch input for Priority-Flood and re-masked to `NaN` afterward.
 - **Known DSM Artifacts:** Copernicus GLO-30 is a surface model (not bare-earth LiDAR), so rectangular sinks visible in the **Filled Pits** layer reflect tree canopies and rooftops rather than surveyed basins. Curb-level road ponding and clogged storm-sewer inlets are not resolved.
 - **Future Work:** Replace 30 m DSM with <=1 m UAV/LiDAR DEM, couple with an explicit storm-sewer network (e.g., SWMM), and validate against gauged monsoon events.
 
 ## Deployment (Vercel)
 
-Import this repository in Vercel, set **Root Directory** to `web`, keep Framework Preset as **Vite** (`npm run build` -> `dist`), and deploy. No Python runtime is required because `web/public/data/` holds the precomputed `1.87 MB` scene outputs.
+Import this repository in Vercel, switch **Settings -> Environments -> Production -> Branch Tracking** to `v2-ca-threejs`, set **Root Directory** to `web` under **Settings -> Build and Deployment**, keep **Application/Framework Preset** as **Vite** (`npm run build` -> `dist`), and deploy. Keep `web/vercel.json` saved as UTF-8 without BOM (Vercel's strict JSON parser rejects BOMs). No Python runtime is required because `web/public/data/` holds the precomputed `1.87 MB` scene outputs.

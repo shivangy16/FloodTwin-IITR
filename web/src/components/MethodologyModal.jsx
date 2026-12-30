@@ -1,4 +1,4 @@
-﻿import { X } from "lucide-react";
+import { X } from "lucide-react";
 
 export default function MethodologyModal({ scene, onClose }) {
   const { stats, attribution, grid } = scene;
@@ -27,14 +27,16 @@ export default function MethodologyModal({ scene, onClose }) {
         <h3>Physics Pipeline (Offline Python Engine)</h3>
         <ul>
           <li>
-            <strong>DEM Conditioning & Flow Accumulation:</strong> Barnes et al. (2014) Priority-Flood
-            identifies artificial pits in the ~30 m satellite DSM (visible under the <em>Filled Pits</em> layer)
-            and drives deterministic D8 flow accumulation (<em>Flow</em> layer).
+            <strong>Conditioned Routing Terrain (D8 Flow Only):</strong> Barnes et al. (2014) Priority-Flood
+            fills artificial pits in the ~30 m satellite DSM solely to build a conditioned routing surface
+            (<em>dem_filled</em>, visible under <em>Filled Pits</em>) for deterministic D8 flow accumulation
+            (<em>Flow Paths</em> layer). It is not used as the flood-storage terrain.
           </li>
           <li>
-            <strong>Time-Stepping 2D Cellular Automata:</strong> Water moves across 4-connected cell faces
-            using water-surface head differences (<em>z + h</em>) with a Manning-style resistance law,
-            an equilibrium limiter, and per-cell outgoing volume conservation across 0–60 min.
+            <strong>Physical Storage Terrain (2D Cellular Automata):</strong> Water moves across 4-connected
+            cell faces using head differences (<em>z + h</em>) over the unconditioned raw DSM (<em>dem_raw</em>)
+            so natural depressions fill and spill over, with a Manning-style resistance law, an equilibrium
+            limiter, and per-cell outgoing volume conservation across 0–60 min.
           </li>
           <li>
             <strong>Spatial Drainage Interventions:</strong> Unlike fixed depth subtractions, upgrades
@@ -59,6 +61,12 @@ export default function MethodologyModal({ scene, onClose }) {
             <strong>Estimated Building Heights:</strong> Only {stats.buildingsWithOsmHeight} of{" "}
             {stats.buildingCount} footprints have <code>height</code> or <code>building:levels</code> tags
             in OpenStreetMap; the rest use a 10 m estimated default.
+          </li>
+          <li>
+            <strong>Provisional CRS &amp; Units:</strong> Input GeoTIFF elevation tiles are validated in{" "}
+            <code>EPSG:4326</code> (WGS 84); projected reference <code>EPSG:32643</code> (UTM Zone 43N)
+            remains provisional pending official study-area boundary confirmation. Elevations and depths
+            are in metres (m), rainfall/infiltration in mm/hr, and upgrade costs in illustrative {"\u20B9"} Lakhs.
           </li>
           <li>
             <strong>Boundary & Infiltration Assumptions:</strong> Base soil infiltration is uniform
