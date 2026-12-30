@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Check, ChevronLeft, ChevronRight, Compass, Download, Droplets,
   Info, Layers, MapPin, Maximize2, Minus, Pause, Play, Plus, RotateCcw,
@@ -104,6 +104,9 @@ function computeNiceScale(metersPer100Px) {
   };
 }
 
+const isCompactViewport = () =>
+  typeof window !== "undefined" && (window.innerWidth <= 900 || window.innerHeight <= 520);
+
 export default function App() {
   const [scene, setScene] = useState(null);
   const [error, setError] = useState("");
@@ -125,8 +128,14 @@ export default function App() {
   const [selectedBldgId, setSelectedBldgId] = useState(null);
   const [rightTab, setRightTab] = useState("risk");
   const [showModal, setShowModal] = useState(false);
-  const [leftOpen, setLeftOpen] = useState(true);
-  const [rightOpen, setRightOpen] = useState(true);
+  const [isCompact, setIsCompact] = useState(isCompactViewport);
+  const [leftOpen, setLeftOpen] = useState(() => !isCompactViewport());
+  const [rightOpen, setRightOpen] = useState(() => !isCompactViewport());
+  useEffect(() => {
+    const onResize = () => setIsCompact(isCompactViewport());
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
   const [cameraCmd, setCameraCmd] = useState({ type: "reset", bldgId: null, nonce: 0 });
   const [camReadout, setCamReadout] = useState({ bearingDeg: 37, metersPer100Px: 145 });
   const [hoverProbe, setHoverProbe] = useState(null);
@@ -361,8 +370,11 @@ export default function App() {
   const pctOutflow = (activeAtT.ot / rainTotal) * 100;
 
   const uiInsets = useMemo(
-    () => ({ left: leftOpen ? 270 : 0, right: rightOpen ? 270 : 0, top: 56, bottom: 80 }),
-    [leftOpen, rightOpen]
+    () =>
+      isCompact
+        ? { left: 0, right: 0, top: 48, bottom: 72 }
+        : { left: leftOpen ? 270 : 0, right: rightOpen ? 270 : 0, top: 56, bottom: 80 },
+    [isCompact, leftOpen, rightOpen]
   );
   const scaleInfo = computeNiceScale(camReadout.metersPer100Px);
 
@@ -480,7 +492,7 @@ export default function App() {
   const handleSelectBldg = useCallback((id) => {
     setSelectedBldgId(id);
     setSelectedSpotId(null);
-    if (id !== null) { setRightOpen(true); setRightTab("inspector"); }
+    if (id !== null) { setRightOpen(true); if (isCompactViewport()) setLeftOpen(false); setRightTab("inspector"); }
   }, []);
 
   const handleSelectSpot = useCallback((spotId) => {
@@ -488,7 +500,7 @@ export default function App() {
     const sp = validationSpots.find((s) => s.id === spotId);
     if (sp) {
       setSelectedBldgId(sp.bldgId >= 0 ? sp.bldgId : null);
-      setRightOpen(true);
+      setRightOpen(true); if (isCompactViewport()) setLeftOpen(false);
       setRightTab("check");
       sendCamera("focusPoint", sp.bldgId >= 0 ? sp.bldgId : null, [sp.x, sp.y]);
     }
@@ -572,7 +584,7 @@ export default function App() {
             onChange={(e) => {
               if (!e.target.value) { setSelectedBldgId(null); setRightTab("risk"); sendCamera("reset"); return; }
               const id = Number(e.target.value);
-              setSelectedBldgId(id); setSelectedSpotId(null); setRightOpen(true); setRightTab("inspector"); sendCamera("focus", id);
+              setSelectedBldgId(id); setSelectedSpotId(null); setRightOpen(true); if (isCompactViewport()) setLeftOpen(false); setRightTab("inspector"); sendCamera("focus", id);
             }}
             aria-label="Jump to campus building"
           >
@@ -746,7 +758,7 @@ export default function App() {
 
       <button
         className="hud-card compass-card"
-        style={{ right: rightOpen ? 278 : 12 }}
+        style={isCompact ? undefined : { right: rightOpen ? 278 : 12 }}
         onClick={() => sendCamera("top")}
         title="North compass (click for top-down)"
         aria-label="North compass"
@@ -758,7 +770,7 @@ export default function App() {
         </svg>
       </button>
 
-      <div className="hud-card scale-bar-card" style={{ left: leftOpen ? 278 : 12 }}>
+      <div className="hud-card scale-bar-card" style={isCompact ? undefined : { left: leftOpen ? 278 : 12 }}>
         <div>{scaleInfo.label}</div>
         <div className="scale-line" style={{ width: `${scaleInfo.widthPx}px` }} />
       </div>
@@ -797,7 +809,7 @@ export default function App() {
       )}
 
       {!leftOpen ? (
-        <button className="drawer-tab left" onClick={() => setLeftOpen(true)}>
+        <button className="drawer-tab left" onClick={() => { setLeftOpen(true); if (isCompactViewport()) setRightOpen(false); }}>
           Controls <ChevronRight size={13} />
         </button>
       ) : (
@@ -948,7 +960,7 @@ export default function App() {
                       setShowValidation(true);
                       setSelectedBldgId(null);
                       setSelectedSpotId(sp.id);
-                      setRightOpen(true);
+                      setRightOpen(true); if (isCompactViewport()) setLeftOpen(false);
                       setRightTab("check");
                       sendCamera("focusPoint", sp.bldgId >= 0 ? sp.bldgId : null, [sp.x, sp.y]);
                     }
@@ -965,7 +977,7 @@ export default function App() {
                       setShowValidation(true);
                       setSelectedBldgId(null);
                       setSelectedSpotId(sp.id);
-                      setRightOpen(true);
+                      setRightOpen(true); if (isCompactViewport()) setLeftOpen(false);
                       setRightTab("check");
                       sendCamera("focusPoint", sp.bldgId >= 0 ? sp.bldgId : null, [sp.x, sp.y]);
                     }
@@ -982,13 +994,13 @@ export default function App() {
                 </button>
               </div>
             </div>
-            <p className="hint-line">Space: play {"\u00B7"} H: hide UI {"\u00B7"} R: reset {"\u00B7"} Right-drag: pan</p>
+            <p className="hint-line desktop-hint">Space: play {"\u00B7"} H: hide UI {"\u00B7"} R: reset {"\u00B7"} Right-drag: pan</p>
           </div>
         </div>
       )}
 
       {!rightOpen ? (
-        <button className="drawer-tab right" onClick={() => setRightOpen(true)}>
+        <button className="drawer-tab right" onClick={() => { setRightOpen(true); if (isCompactViewport()) setLeftOpen(false); }}>
           <ChevronLeft size={13} /> Metrics
         </button>
       ) : (
@@ -1205,7 +1217,7 @@ export default function App() {
         </div>
       )}
 
-      <div className="map-tools" style={{ right: rightOpen ? 278 : 12 }}>
+      <div className="map-tools" style={isCompact ? undefined : { right: rightOpen ? 278 : 12 }}>
         <button className="map-tool-btn" onClick={() => sendCamera("zoomIn")} title="Zoom in"><Plus size={14} /></button>
         <button className="map-tool-btn" onClick={() => sendCamera("zoomOut")} title="Zoom out"><Minus size={14} /></button>
         <button className="map-tool-btn" onClick={() => sendCamera("top")} title="Top-down view"><Maximize2 size={13} /></button>
